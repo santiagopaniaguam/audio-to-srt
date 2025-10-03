@@ -1,0 +1,4 @@
+openai-whisper
+pysrt
+flask
+ffmpeg-python

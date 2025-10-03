@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audio to SRT Converter</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Audio to SRT Converter</h1>
+            <p>Convert audio files to subtitles with custom word patterns</p>
+            <button id="themeToggle" class="theme-toggle">Light Mode</button>
+        </header>
+
+        <div class="upload-section">
+            <form id="uploadForm" enctype="multipart/form-data">
+                <!-- File Upload -->
+                <div class="form-group">
+                    <label for="audio_file">Audio File</label>
+                    <div class="file-input-wrapper">
+                        <input type="file" id="audio_file" name="audio_file" accept="audio/*,video/*" required>
+                        <span class="file-name">No file chosen</span>
+                    </div>
+                    <small>Supported: MP3, WAV, MP4, M4A, FLAC, OGG, WEBM</small>
+                </div>
+
+                <!-- Pattern Input -->
+                <div class="form-group">
+                    <label for="pattern">Word Pattern</label>
+                    <input type="text" id="pattern" name="pattern" value="1,2,1" placeholder="e.g., 1,2,1" required>
+                    <small>Comma-separated numbers (e.g., "1,2,1" = 1 word, 2 words, 1 word, repeat)</small>
+                </div>
+
+                <!-- Pattern Examples -->
+                <div class="pattern-examples">
+                    <p><strong>Examples:</strong></p>
+                    <div class="example-buttons">
+                        <button type="button" class="example-btn" data-pattern="1">1 word each</button>
+                        <button type="button" class="example-btn" data-pattern="2">2 words each</button>
+                        <button type="button" class="example-btn" data-pattern="1,2,1">1-2-1 pattern</button>
+                        <button type="button" class="example-btn" data-pattern="1,2,3,2,1">1-2-3-2-1 pattern</button>
+                        <button type="button" class="example-btn" data-pattern="3,3,3">3 words each</button>
+                    </div>
+                </div>
+
+                <!-- Model Selection -->
+                <div class="form-group">
+                    <label for="model">Whisper Model</label>
+                    <select id="model" name="model">
+                        <option value="tiny">Tiny (fastest, basic accuracy)</option>
+                        <option value="base" selected>Base (fast, good accuracy)</option>
+                        <option value="small">Small (medium speed, better accuracy)</option>
+                        <option value="medium">Medium (slow, great accuracy)</option>
+                        <option value="large">Large (slowest, best accuracy)</option>
+                    </select>
+                    <small>Larger models are more accurate but slower</small>
+                </div>
+
+                <!-- Submit Button -->
+                <button type="submit" id="submitBtn" class="submit-btn">
+                    Convert to SRT
+                </button>
+            </form>
+
+            <!-- Progress Section -->
+            <div id="progressSection" class="progress-section" style="display: none;">
+                <div class="spinner"></div>
+                <p id="statusMessage">Processing audio...</p>
+            </div>
+
+            <!-- Result Section -->
+            <div id="resultSection" class="result-section" style="display: none;">
+                <div class="success-message">
+                    <h3>Conversion Complete!</h3>
+                    <a id="downloadBtn" href="#" class="download-btn">Download SRT File</a>
+                </div>
+            </div>
+
+            <!-- Error Section -->
+            <div id="errorSection" class="error-section" style="display: none;">
+                <h3>Error</h3>
+                <p id="errorMessage"></p>
+                <button onclick="location.reload()" class="retry-btn">Try Again</button>
+            </div>
+        </div>
+
+        <footer>
+            <div class="info-box">
+                <h3>How It Works</h3>
+                <ol>
+                    <li>Upload your audio file</li>
+                    <li>Set your word pattern (e.g., 1,2,1)</li>
+                    <li>Choose model accuracy</li>
+                    <li>Download your .srt subtitle file</li>
+                </ol>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // File input display
+        const fileInput = document.getElementById('audio_file');
+        const fileName = document.querySelector('.file-name');
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                fileName.textContent = e.target.files[0].name;
+            } else {
+                fileName.textContent = 'No file chosen';
+            }
+        });
+
+        // Pattern example buttons
+        document.querySelectorAll('.example-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('pattern').value = btn.dataset.pattern;
+            });
+        });
+
+        // Theme toggle
+        const themeToggle = document.getElementById('themeToggle');
+        const savedTheme = localStorage.getItem('theme') || 'dark';
+
+        if (savedTheme === 'light') {
+            document.body.classList.add('light-mode');
+            themeToggle.textContent = 'Dark Mode';
+        }
+
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('light-mode');
+            const isLight = document.body.classList.contains('light-mode');
+            themeToggle.textContent = isLight ? 'Dark Mode' : 'Light Mode';
+            localStorage.setItem('theme', isLight ? 'light' : 'dark');
+        });
+
+        // Form submission
+        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            const submitBtn = document.getElementById('submitBtn');
+            const progressSection = document.getElementById('progressSection');
+            const resultSection = document.getElementById('resultSection');
+            const errorSection = document.getElementById('errorSection');
+
+            // Hide previous results
+            resultSection.style.display = 'none';
+            errorSection.style.display = 'none';
+
+            // Show progress
+            submitBtn.disabled = true;
+            progressSection.style.display = 'block';
+
+            try {
+                const response = await fetch('/process', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    // Show success
+                    progressSection.style.display = 'none';
+                    resultSection.style.display = 'block';
+                    document.getElementById('downloadBtn').href = `/download/${data.download_id}`;
+                } else {
+                    throw new Error(data.error || 'Processing failed');
+                }
+            } catch (error) {
+                // Show error
+                progressSection.style.display = 'none';
+                errorSection.style.display = 'block';
+                document.getElementById('errorMessage').textContent = error.message;
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
